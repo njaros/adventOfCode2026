@@ -27,11 +27,7 @@ func newButton(val int, new int, op int) button {
 }
 
 func buttonFromBytes(val byte, new byte, op int) button {
-	return button{
-		val: int(val - '0'),
-		new: int(new - '0'),
-		op: op,
-	}
+	return newButton(int(val - '0'), int(new - '0'), op)
 }
 
 func buttonFromStr(str string) button {
