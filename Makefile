@@ -1,10 +1,28 @@
+DIR=days/day$(MAKECMDGOALS)
+MAIN=${DIR}/main.go
+INPUT=${DIR}/input.txt
+
 $(MAKECMDGOALS):
-	@if [ -d "days/day$@" ]; then\
-		go run days/day$@/main.go;\
+	@if [ -d "${DIR}" ]; then\
+		go run ${MAIN};\
 	else\
-		mkdir days/day$@;\
-		touch days/day$@/main.go;\
-		touch days/day$@/input.txt;\
-		code days/day$@/main.go;\
-		code days/day$@/input.txt;\
+		mkdir ${DIR};\
+		echo "package main" >> ${MAIN};\
+		echo "" >> ${MAIN};\
+		echo "import (" >> ${MAIN};\
+		echo "	\"log\"" >> ${MAIN};\
+		echo "	\"os\"" >> ${MAIN};\
+		echo ")" >> ${MAIN};\
+		echo "" >> ${MAIN};\
+		echo "func main() {" >> ${MAIN};\
+		echo "	bytes, err := os.ReadFile(\"${INPUT}\")" >> ${MAIN};\
+		echo "	if err != nil {" >> ${MAIN};\
+		echo "		log.Fatal(err)" >> ${MAIN};\
+		echo "	}" >> ${MAIN};\
+		echo "" >> ${MAIN};\
+		echo "	log.Print(string(bytes))" >> ${MAIN};\
+		echo "}" >> ${MAIN};\
+		touch ${INPUT};\
+		code ${MAIN};\
+		code ${INPUT};\
 	fi
