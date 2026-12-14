@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -24,11 +25,8 @@ func main() {
 	passLength, _ := strconv.Atoi(aaa3[2])
 
 	for len(passwd) < passStart + passLength {
-		toAppend := make([]byte, 0, l)
-		for i := l + l; i >= l; i-- {
-			toAppend = append(toAppend, passwd[i])
-		}
-		passwd = append(passwd, toAppend...)
+		passwd = append(passwd, passwd[l:2*l + 1]...)
+		slices.Reverse(passwd[len(passwd) - l - 1:])
 		l++
 	}
 	log.Print(string(passwd))
