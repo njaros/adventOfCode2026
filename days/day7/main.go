@@ -3,374 +3,154 @@ package main
 import (
 	"fmt"
 	"log"
-	"maps"
+	"math"
 	"os"
-	"slices"
-	"strconv"
 	"strings"
 )
 
 const (
-	AT = 0
-	FROM = 1
-	BETWEEN = 2
-	SYM = 3
+	EPSILON = 0.00001
 )
 
-type point struct {
-	x int
-	y int
+func growthToFit(row *[]float64, size int) {
+	fitLen := size - len(*row)
+	*row = append(*row, make([]float64, fitLen)...)
 }
 
-type op struct {
-	kind int
-	vec point
-	a string
-	b string
+func getLabelIndex(label string, m *map[string]int, index *int) int {
+	if idx, found := (*m)[label]; found {
+		return idx
+	}
+	(*m)[label] = *index
+	*index++
+	return *index - 1
 }
 
-type node struct {
-	name string
-	cached bool
-	cache point
-	ops []op
-}
-
-func newOp(kind int, v string, a string, b string, inv bool) op {
-	strVec := strings.Split(v, ",")
-	x, _ := strconv.Atoi(strVec[0])
-	y, _ := strconv.Atoi(strVec[1])
-	pt := point{x, y}
-	if inv {
-		pt = pt.mul(-1)
-	}
-	return op{kind, pt, a, b}
-}
-
-func newNode(name string) *node {
-	return &node{name, false, point{0, 0}, []op{}}
-}
-
-func (n *node) addOp(kind int, v string, a string, b string, inv bool) {
-	if kind == AT {
-		strVec := strings.Split(v, ",")
-		x, _ := strconv.Atoi(strVec[0])
-		y, _ := strconv.Atoi(strVec[1])
-		n.cached = true
-		n.cache = point{x, y}
-	} else {
-		n.ops = append(n.ops, newOp(kind, v, a, b, inv))
-	}
-}
-
-func (p *point) addValue(o point) {
-	p.x += o.x
-	p.y += o.y
-}
-
-func (p point) add(o point) point {
-	return point {
-		p.x + o.x,
-		p.y + o.y,
-	}
-}
-
-func (p point) sub(o point) point {
-	return point {
-		p.x - o.x,
-		p.y - o.y,
-	}
-}
-
-func (p point) divide(n int) point {
-	return point{
-		p.x / n,
-		p.y / n,
-	}
-}
-
-func (p point) mul(n int) point {
-	return point{
-		p.x * n,
-		p.y * n,
-	}
-}
-
-func kindToStr(kind int) string {
-	switch kind {
-	case FROM: return "from"
-	case BETWEEN: return "between"
-	case SYM: return "sym"
-	}
-	return "unknown"
-}
-
-func (n *node) PrintOps() {
-	for _, op := range n.ops {
-		fmt.Printf("\n        %s %s | %s", kindToStr(op.kind), op.a, op.b)
-	}
-}
-
-func (o op) doop(registry *map[string]*node, from map[string]bool) (point, bool) {
-	reg := *registry
-	var pt point
-	a, ok := reg[o.a]
-	if !ok {
-		log.Fatalf("o.a: %s not found", o.a)
-	}
-	resA, ok := a.doop(registry, from)
-	if !ok {
-		return pt, false
-	}
-	switch o.kind {
-	case FROM: {
-		pt = o.vec.add(resA)
-	}
-	case BETWEEN: {
-		b, ok := reg[o.b]
-		if !ok {
-			log.Fatalf("o.b: %s not found", o.b)
-		}
-		resB, ok := b.doop(registry, from)
-		if !ok {
-			return pt, false
-		}
-		pt = resA.add(resB).divide(2)
-	}
-	case SYM: {
-		b, ok := reg[o.b]
-		if !ok {
-			log.Fatalf("o.b: %s not found", o.b)
-		}
-		resB, ok := b.doop(registry, from)
-		if !ok {
-			return pt, false
-		}
-
-		pt = resA.mul(2).sub(resB)
-		// log.Printf("%s: %v, %s: %v, pt: %v", a.name, resA, b.name, resB, pt)
-	}
-	default: log.Fatalf("unknown doop command")
-	}
-	return pt, true
-}
-
-func (n *node) doop(registry *map[string]*node, from map[string]bool) (point, bool) {
-	var pt point
-	fmt.Printf("\n%s = ", n.name)
-	resolved := false
-	from[n.name] = true
-	if n.cached {
-		fmt.Println(n.cache)
-		return n.cache, true
-	}
-	n.PrintOps()
-	from[n.name] = true
-	for _, ope := range n.ops {
-		if _, findA := from[ope.a]; !findA || (*registry)[ope.a].cached {
-			if _, findB := from[ope.b]; !findB || (*registry)[ope.b].cached {
-				pt, resolved = ope.doop(registry, from)
-				if resolved {
-					break
-				}
+func buildMatrixes(input []byte) (map[string]int, [][]float64, [][2]float64) {
+	mapping := make(map[string]int)
+	lines := strings.Split(string(input), "\n")
+	labels := make([][]float64, 0, len(lines))
+	constants := make([][2]float64, 0, len(lines))
+	index := 0
+	for _, line := range strings.Split(string(input), "\n") {
+		words := strings.Split(line, " ")
+		var labelA, labelB, labelC string
+		var x, y float64
+		switch words[2] {
+			case "between": {
+				fmt.Sscanf(line, "%s is between %s and %s", &labelA, &labelB, &labelC)
+				indexA := getLabelIndex(labelA, &mapping, &index)
+				indexB := getLabelIndex(labelB, &mapping, &index)
+				indexC := getLabelIndex(labelC, &mapping, &index)
+				labels = append(labels, make([]float64, index))
+				labels[len(labels)-1][indexA] = 2
+				labels[len(labels)-1][indexB] = -1
+				labels[len(labels)-1][indexC] = -1
+				constants = append(constants, [2]float64{0, 0})
+			}
+			case "at": {
+				fmt.Sscanf(line, "%s is at %f,%f", &labelA, &x, &y)
+				indexA := getLabelIndex(labelA, &mapping, &index)
+				labels = append(labels, make([]float64, index))
+				labels[len(labels)-1][indexA] = 1
+				constants = append(constants, [2]float64{x, y})
+			}
+			default: {
+				fmt.Sscanf(line, "%s is %f,%f from %s", &labelA, &x, &y, &labelB)
+				indexA := getLabelIndex(labelA, &mapping, &index)
+				indexB := getLabelIndex(labelB, &mapping, &index)
+				labels = append(labels, make([]float64, index))
+				labels[len(labels)-1][indexA] = 1
+				labels[len(labels)-1][indexB] = -1
+				constants = append(constants, [2]float64{x, y})			
 			}
 		}
 	}
-	if resolved {
-		n.cached = true
-		n.cache = pt
+	for i := 0; i < len(labels); i++ {
+		growthToFit(&(labels[i]), len(mapping))
 	}
-	return pt, resolved
+
+	return mapping, labels, constants
 }
 
-func getOrCreateNode(name string, registry *map[string]*node) *node {
-	n, ok := (*registry)[name]
-	if !ok {
-		n = newNode(name)
-		(*registry)[name] = n
+func swap(labels *[][]float64, constants *[][2]float64, i, j int) {
+	if i == j {
+		return
 	}
-	return n
+	l := *labels
+	c := *constants
+	l[i], l[j] = l[j], l[i]
+	c[i], c[j] = c[j], c[i]
 }
 
-func (n *node) resolveFromLeaves(registry *map[string]*node) {
-	reg := *registry
-	collect := map[string]bool{}
-	for _, ope := range n.ops {
-		if reg[ope.a].cached == false {
-			collect[ope.a] = true
-		}
-		if ope.kind != FROM && reg[ope.b].cached == false {
-			collect[ope.b] = true
-		}
-	}
-	for k := range collect {
-		n := (*registry)[k]
-		for _, ope := range n.ops {
-			if reg[ope.a].cached {
-				if ope.kind == FROM || reg[ope.b].cached {
-					pt, _ := ope.doop(registry, map[string]bool{})
-					n.cached = true
-					n.cache = pt
-				}
-			}
+// If the element at index < EPSILON, it becomes 0 and index is returned
+func getNonZeroIdx(row *[]float64) int {
+	r := *row
+	for i := 0; i < len(r); i++ {
+		if math.Abs(r[i]) < EPSILON {
+			r[i] = 0
+		} else {
+			return i
 		}
 	}
+	return len(r)
 }
 
-func resolveFromLeaves(registry *map[string]*node) {
-	for {
-		count := 0
-		for _, v := range (*registry) {
-			if v.cached {
-				count += 1
-				v.resolveFromLeaves(registry)
-			}
-		}
-		log.Print(count)
-		if count == 322 {
-			return
-		}
+func divide(labelRow *[]float64, constantRow *[2]float64, dividor float64) {
+	l := *labelRow
+	for i := 0; i < len(l); i++ {
+		l[i] = l[i] / dividor
 	}
+	constantRow[0] /= dividor
+	constantRow[1] /= dividor
 }
 
-func (n *node) Merge(o *node) {
-	if o.cached {
-		n.cached = true
-		n.cache = o.cache
-	}
-	for _, op := range o.ops {
-		if !slices.Contains(n.ops, op) {
-			n.ops = append(n.ops, op)
+func rowSub(row *[]float64, by []float64, constRow *[2]float64, constBy [2]float64, factor float64) {
+	r := *row
+	for i := 0; i < len(r); i++ {
+		r[i] = r[i] - factor * by[i]
+	}	
+	constRow[0] = constRow[0] - factor * constBy[0]
+	constRow[1] = constRow[1] - factor * constBy[1]
+}
+
+func subUpDown(rowIdx, colIdx int, labels *[][]float64, constants *[][2]float64) {
+	l := *labels
+	c := *constants
+	for idx := 0; idx < len(l); idx++ {
+		if idx != rowIdx {
+			factor := l[idx][colIdx]
+			rowSub(&(l[idx]), l[rowIdx], &(c[idx]), c[rowIdx], factor)
 		}
 	}
 }
 
-func replaceAllName(registry *map[string]*node, from, to string) {
-	delete(*registry, from)
-	for _, v := range *registry {
-		for i := 0; i < len(v.ops); i++ {
-			if v.ops[i].a == from {
-				v.ops[i].a = to
-			}
-			if v.ops[i].b == from {
-				v.ops[i].b = to
-			}
-		}
+func reducedRowEchelonForm(labels *[][]float64, constants *[][2]float64) {
+	l := *labels
+	c := *constants
+	h := len(l)
+	if h == 0 {
+		return
 	}
-}
-
-func mergeIdenticalsWithFrom(registry *map[string]*node) {
-	reg := *registry
-	for _, v := range reg {
-		toMerge := make(map[string]string)
-		for i := 0; i < len(v.ops) - 1; i++ {
-			if v.ops[i].kind == FROM {
-				for j := i + 1; j < len(v.ops); j++ {
-					if v.ops[j].kind == FROM {
-						if v.ops[i].vec == v.ops[j].vec {
-							toMerge[v.ops[i].a] = v.ops[j].a
-							break
-						}
-					}
-				}
+	w := len(l[0])
+	for rowIdx := 0; rowIdx < h; rowIdx++ {
+		//swaping
+		nonZero := getNonZeroIdx(&(l[rowIdx]))
+		toSwap := rowIdx
+		for nextIdx := rowIdx + 1; nextIdx < h; nextIdx++ {
+			nextNonZero := getNonZeroIdx(&(l[nextIdx]))
+			if nextNonZero < nonZero {
+				toSwap = nextIdx
+				nonZero = nextNonZero
 			}
 		}
-		for key, val := range toMerge {
-			if key != val {
-				reg[key].Merge(reg[val])
-				replaceAllName(registry, val, key)
-				removeDouble(registry)
-			}
+		if nonZero == w {
+			break
 		}
-	}
-}
-
-func removeDouble(registry *map[string]*node) {
-	for _, v := range *registry {
-		idxToRemove := map[int]bool{}
-		for i := 0; i < len(v.ops) - 1; i++ {
-			for j := i + 1; j < len(v.ops); j++ {
-				if v.ops[i] == v.ops[j] {
-					idxToRemove[j] = true
-				} else if v.ops[i].kind == BETWEEN && v.ops[j].kind == BETWEEN && v.ops[i].a == v.ops[j].b && v.ops[i].b == v.ops[j].a  {
-					idxToRemove[j] = true
-				}
-			}
-		}
-		sortedIdx := slices.Collect(maps.Keys(idxToRemove))
-		slices.Sort(sortedIdx)
-		slices.Reverse(sortedIdx)
-		for _, idx := range sortedIdx {
-			v.ops = append(v.ops[:idx], v.ops[idx + 1:]...)
-		}
-	}
-}
-
-func mergeIdenticalsWithSym(registry *map[string]*node) {
-	reg := *registry
-	for _, v := range reg {
-		toMerge := make(map[string]string)
-		for i := 0; i < len(v.ops) - 1; i++ {
-			if v.ops[i].kind == SYM {
-				for j := i + 1; j < len(v.ops); j++ {
-					if v.ops[j].kind == SYM {
-						if v.ops[i].a == v.ops[j].a {
-							toMerge[v.ops[i].b] = v.ops[j].b
-							break
-						}
-						if v.ops[i].b == v.ops[j].b {
-							toMerge[v.ops[i].a] = v.ops[j].a
-							break
-						}
-					}
-				}
-			}
-		}
-		for key, val := range toMerge {
-			if key != val {
-				reg[key].Merge(reg[val])
-				replaceAllName(registry, val, key)
-				removeDouble(registry)
-			}
-		}
-	}
-}
-
-func mergeIdenticalsWithBetween(registry *map[string]*node) {
-	reg := *registry
-	for _, v := range reg {
-		toMerge := make(map[string]string)
-		for i := 0; i < len(v.ops) - 1; i++ {
-			if v.ops[i].kind == BETWEEN {
-				for j := i + 1; j < len(v.ops); j++ {
-					if v.ops[j].kind == BETWEEN {
-						if v.ops[i].a == v.ops[j].a {
-							toMerge[v.ops[i].b] = v.ops[j].b
-						break
-						}
-						if v.ops[i].b == v.ops[j].b {
-							toMerge[v.ops[i].a] = v.ops[j].a
-							break
-						}
-						if v.ops[i].a == v.ops[j].b {
-							toMerge[v.ops[i].b] = v.ops[j].a
-							break
-						}
-						if v.ops[i].b == v.ops[j].a {
-							toMerge[v.ops[i].a] = v.ops[j].b
-							break
-						}
-					}
-				}
-			}
-		}
-		for key, val := range toMerge {
-			if key != val {
-				reg[key].Merge(reg[val])
-				replaceAllName(registry, val, key)
-				removeDouble(registry)
-			}
-		}
+		swap(labels, constants, rowIdx, toSwap)
+		divideBy := l[rowIdx][nonZero]
+		divide(&(l[rowIdx]), &(c[rowIdx]), divideBy)
+		subUpDown(rowIdx, nonZero, labels, constants)
 	}
 }
 
@@ -380,59 +160,16 @@ func main() {
 		log.Fatal(err)
 	}
 
-	registry := make(map[string]*node)
-	for _, line := range strings.Split(string(bytes), "\n") {
-		words := strings.Split(line, " ")
-		switch words[2] {
-		case "at": {
-			getOrCreateNode(words[0], &registry).addOp(AT, words[3], "", "", false)
+	labelColumnMapping, labelMatrix, constantMatrix := buildMatrixes(bytes)
+	reducedRowEchelonForm(&labelMatrix, &constantMatrix)
+	shovelCol := labelColumnMapping["SHOVEL"]
+	xCol := labelColumnMapping["X"]
+	for i := 0; i < len(labelMatrix); i++ {
+		if labelMatrix[i][shovelCol] == 1 {
+			log.Printf("shovel: %d,%d", int(constantMatrix[i][0]), int(constantMatrix[i][1]))
 		}
-		case "between": {
-			getOrCreateNode(words[0], &registry).addOp(BETWEEN, "0,0", words[3], words[5], false)
-			getOrCreateNode(words[3], &registry).addOp(SYM, "0,0", words[0], words[5], false)
-			getOrCreateNode(words[5], &registry).addOp(SYM, "0,0", words[0], words[3], false)
-		}
-		default: {
-			getOrCreateNode(words[0], &registry).addOp(FROM, words[2], words[4], "", false)
-			getOrCreateNode(words[4], &registry).addOp(FROM, words[2], words[0], "", true)
-		}
+		if labelMatrix[i][xCol] == 1 {
+			log.Printf("X: %d,%d", int(constantMatrix[i][0]), int(constantMatrix[i][1]))
 		}
 	}
-	log.Print(len(registry))
-	mergeIdenticalsWithFrom(&registry)
-	mergeIdenticalsWithBetween(&registry)
-	mergeIdenticalsWithSym(&registry)
-	log.Print(len(registry))
-
-	shovel, ok := registry["SHOVEL"]
-	if !ok {
-		log.Fatal("SHOVEL not found")
-	}
-	resP1, _ := shovel.doop(&registry, map[string]bool{})
-	log.Printf("P1: %d,%d", resP1.x, resP1.y)
-	log.Print("P1 must be 17123,16607")
-
-	registry["X"].Merge(registry["FFFW"])
-	replaceAllName(&registry, "FFFW", "X")
-	removeDouble(&registry)
-	X, ok := registry["X"]
-	if !ok {
-		log.Fatal("X not found")
-	}
-	resolveFromLeaves(&registry)
-	var resP2 point
-	// xFound := false
-	// for xFound == false {
-	// 	for k, v := range registry {
-	// 		resP2, ok = v.doop(&registry, map[string]bool{})
-	// 		if ok {
-	// 			if k == "X" {
-	// 				xFound = true
-	// 			}
-	// 		}
-	// 	}
-	// }
-	resP2, ok = X.doop(&registry, map[string]bool{})
-	log.Printf("P2: %d,%d", resP2.x, resP2.y)
-	log.Print("not 102,41")
 }

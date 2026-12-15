@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"math"
 	"os"
 	"slices"
 	"strconv"
@@ -31,4 +32,16 @@ func main() {
 	}
 	log.Print(string(passwd))
 	log.Print(string(passwd[passStart - 1 : passStart + passLength - 1]))
+
+	passStart += 100000000000000
+	// log.Print(passStart)
+	// for len(passwd) < passStart + passLength {
+	// 	log.Print(len(passwd))
+	// 	passwd = append(passwd, passwd[l:2*l + 1]...)
+	// 	slices.Reverse(passwd[len(passwd) - l - 1:])
+	// 	l++
+	// }
+	// log.Print(string(passwd))
+	// log.Print(string(passwd[passStart - 1 : passStart + passLength - 1]))
+	log.Print(math.Sqrt(200000000000000))
 }
