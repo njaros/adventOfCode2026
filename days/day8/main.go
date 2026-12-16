@@ -1,11 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"os"
 	"slices"
-	"strconv"
-	"strings"
 )
 
 func getIterNeed(startLen, passLen, seedLen int) int {
@@ -28,13 +27,13 @@ func main() {
 
 	l := 0
 
-	instructions := strings.Split(string(bytes), "\n")
-	aaa1 := strings.Split(instructions[0], " ")
-	aaa2 := strings.Split(instructions[1], " ")
-	aaa3 := strings.Split(instructions[2], " ")
-	passwd := []byte(aaa1[1])
-	passStart, _ := strconv.Atoi(aaa2[2])
-	passLength, _ := strconv.Atoi(aaa3[2])
+	var aaa1 string
+	var passStart, passLength int
+	acc, err := fmt.Sscanf(string(bytes), "Seed: %s\nPassword start: %d\nPassword length: %d", &aaa1, &passStart, &passLength)
+	if err != nil {
+		log.Fatalf("at parsing %d, err: %s", acc, err.Error())
+	}
+	passwd := []byte(aaa1)
 
 	for len(passwd) < passStart + passLength {
 		passwd = append(passwd, passwd[l:2*l + 1]...)
@@ -46,7 +45,7 @@ func main() {
 	// Init for P2
 
 	passStart += 100000000000000
-	passwd = []byte(aaa1[1])
+	passwd = []byte(aaa1)
 
 	// Find the nth iteration to get 10^15 len
 	n := getIterNeed(passStart, passLength, len(passwd))
